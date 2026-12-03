@@ -1,0 +1,72 @@
+x-mongo-health: &mongo-health
+  test: ["CMD", "mongosh", "--username", "admin", "--password", "secret_password", "--authenticationDatabase", "admin", "--eval", "db.adminCommand('ping')"]
+  interval: 15s
+  timeout: 10s
+  retries: 10
+  start_period: 60s
+
+services:
+  mongo-user:
+    image: mongo:7
+    container_name: user-mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: secret_password
+    volumes:
+      - mongo_user_data:/data/db
+    healthcheck: *mongo-health
+
+  mongo-url:
+    image: mongo:7
+    container_name: url-mongo
+    restart: unless-stopped
+    ports:
+      - "27018:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: secret_password
+    volumes:
+      - mongo_url_data:/data/db
+    healthcheck: *mongo-health
+
+  user:
+    build:
+      context: .
+      dockerfile: USER/Dockerfile
+    container_name: user-service
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      MONGO_URI: mongodb://admin:secret_password@mongo-user:27017/?authSource=admin
+      MONGO_DB_NAME: user_system
+      MONGO_COLLECTION_User: user
+      JWT_SECRET: your-super-secret-key-change-in-production
+    depends_on:
+      mongo-user:
+        condition: service_healthy
+
+  url:
+    build:
+      context: .
+      dockerfile: URL/Dockerfile
+    container_name: url-service
+    restart: unless-stopped
+    ports:
+      - "8082:8081"
+    environment:
+      MONGO_URI: mongodb://admin:secret_password@mongo-url:27017/?authSource=admin
+      MONGO_DB_NAME: url_system
+      MONGO_COLLECTION_User: url
+    depends_on:
+      mongo-url:
+        condition: service_healthy
+
+volumes:
+  mongo_user_data:
+    external: true
+    name: user_mongo_data
+  mongo_url_data:

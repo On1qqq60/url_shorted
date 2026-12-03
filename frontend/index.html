@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>короче</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,520;9..144,640&family=Manrope:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="top">
+        <a class="mark" href="/">короче</a>
+        <div id="session" class="session"></div>
+      </header>
+
+      <section class="hero">
+        <p class="eyebrow">две службы, одна лента</p>
+        <h1>Длинный адрес<br />сюда не проходит.</h1>
+        <form id="create-form" class="composer">
+          <label class="sr" for="long-url">Длинная ссылка</label>
+          <input
+            id="long-url"
+            type="url"
+            placeholder="https://..."
+            autocomplete="off"
+            required
+          />
+          <button id="create-btn" type="submit">Сжать</button>
+        </form>
+        <p id="create-note" class="note"></p>
+      </section>
+
+      <section class="board">
+        <div class="board-head">
+          <h2>Лента</h2>
+          <span id="count" class="count"></span>
+        </div>
+        <div id="list" class="list"></div>
+      </section>
+    </div>
+
+    <dialog id="auth">
+      <form id="auth-form">
+        <div class="auth-head">
+          <div class="tabs" role="tablist">
+            <button type="button" class="tab is-on" data-mode="login">Вход</button>
+            <button type="button" class="tab" data-mode="register">Регистрация</button>
+          </div>
+          <button type="button" class="ghost" id="auth-close" aria-label="Закрыть">закрыть</button>
+        </div>
+        <label>
+          Имя
+          <input id="auth-name" name="name" autocomplete="username" required />
+        </label>
+        <label>
+          Пароль
+          <input id="auth-password" name="password" type="password" autocomplete="current-password" required />
+        </label>
+        <label id="role-field" hidden>
+          Роль
+          <select id="auth-role" name="role">
+            <option value="user">user</option>
+            <option value="admin">admin</option>
+          </select>
+        </label>
+        <p id="auth-error" class="form-error"></p>
+        <button class="solid" type="submit">Войти</button>
+      </form>
+    </dialog>
+
+    <div id="toast" class="toast" hidden></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

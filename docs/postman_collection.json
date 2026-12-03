@@ -1,0 +1,184 @@
+{
+  "info": {
+    "name": "Короткие ссылки",
+    "description": "Основные сценарии двух сервисов. Сначала регистрация и вход, токен коллекция сохраняет сама. База пользователей — :8080, ссылки — :8090.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {"key": "userBase", "value": "http://localhost:8080"},
+    {"key": "urlBase", "value": "http://localhost:8090"},
+    {"key": "name", "value": "demo_user"},
+    {"key": "password", "value": "password1"},
+    {"key": "token", "value": ""},
+    {"key": "linkId", "value": ""},
+    {"key": "shortUrl", "value": ""}
+  ],
+  "item": [
+    {
+      "name": "Пользователи",
+      "item": [
+        {
+          "name": "GET /health",
+          "request": {
+            "method": "GET",
+            "url": "{{userBase}}/health"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {"type": "text/javascript", "exec": ["pm.test('процесс жив', () => pm.response.to.have.status(200));"]}
+          }]
+        },
+        {
+          "name": "GET /ready",
+          "request": {
+            "method": "GET",
+            "url": "{{userBase}}/ready"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {"type": "text/javascript", "exec": ["pm.test('база пользователей доступна', () => pm.response.to.have.status(200));"]}
+          }]
+        },
+        {
+          "name": "POST /register",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\n  \"name\": \"{{name}}\",\n  \"password\": \"{{password}}\",\n  \"role\": \"user\"\n}"},
+            "url": "{{userBase}}/register"
+          }
+        },
+        {
+          "name": "POST /login",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\n  \"name\": \"{{name}}\",\n  \"password\": \"{{password}}\"\n}"},
+            "url": "{{userBase}}/login"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('токен выдан', () => pm.response.to.have.status(200));",
+                "const body = pm.response.json();",
+                "pm.expect(body.Token).to.be.a('string').and.not.empty;",
+                "pm.collectionVariables.set('token', body.Token);"
+              ]
+            }
+          }]
+        }
+      ]
+    },
+    {
+      "name": "Ссылки",
+      "item": [
+        {
+          "name": "GET /health",
+          "request": {"method": "GET", "url": "{{urlBase}}/health"},
+          "event": [{
+            "listen": "test",
+            "script": {"type": "text/javascript", "exec": ["pm.test('процесс жив', () => pm.response.to.have.status(200));"]}
+          }]
+        },
+        {
+          "name": "GET /ready",
+          "request": {"method": "GET", "url": "{{urlBase}}/ready"},
+          "event": [{
+            "listen": "test",
+            "script": {"type": "text/javascript", "exec": ["pm.test('база ссылок доступна', () => pm.response.to.have.status(200));"]}
+          }]
+        },
+        {
+          "name": "POST /api/short_url",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"imput_url\": \"https://example.com\"\n}"},
+            "url": "{{urlBase}}/api/short_url"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('ссылка создана', () => pm.response.to.have.status(201));",
+                "const body = pm.response.json();",
+                "pm.collectionVariables.set('linkId', body.id);",
+                "pm.collectionVariables.set('shortUrl', body.short_url);"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "GET /api/urls",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{token}}"}],
+            "url": "{{urlBase}}/api/urls"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {"type": "text/javascript", "exec": ["pm.test('список своих ссылок', () => pm.response.to.have.status(200));"]}
+          }]
+        },
+        {
+          "name": "GET /{code}",
+          "protocolProfileBehavior": {"followRedirects": false},
+          "request": {
+            "method": "GET",
+            "url": "{{shortUrl}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {"type": "text/javascript", "exec": ["pm.test('публичный редирект', () => pm.response.to.have.status(302));"]}
+          }]
+        },
+        {
+          "name": "GET /api/redirect_status",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{token}}"}],
+            "url": "{{urlBase}}/api/redirect_status"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {"type": "text/javascript", "exec": ["pm.test('статистика своих ссылок', () => pm.response.to.have.status(200));"]}
+          }]
+        },
+        {
+          "name": "POST /api/soft_delete",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"id\": \"{{linkId}}\"\n}"},
+            "url": "{{urlBase}}/api/soft_delete"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {"type": "text/javascript", "exec": ["pm.test('ссылка скрыта', () => pm.response.to.have.status(204));"]}
+          }]
+        },
+        {
+          "name": "POST /api/delete_forever",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"id\": \"{{linkId}}\"\n}"},
+            "url": "{{urlBase}}/api/delete_forever"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,328 @@
+openapi: 3.0.3
+info:
+  title: Короткие ссылки
+  version: 1.0.0
+  description: |
+    Два сервиса. Пользователи слушают :8080, ссылки — :8090.
+    Пароль хранится как bcrypt-хеш. Закрытые ручки ждут заголовок Authorization: Bearer.
+servers:
+  - url: http://localhost:8080
+    description: Сервис пользователей
+  - url: http://localhost:8090
+    description: Сервис ссылок
+tags:
+  - name: user
+  - name: url
+paths:
+  /health:
+    get:
+      tags: [user, url]
+      summary: Процесс жив
+      description: Не проверяет базу. Один и тот же контракт у обоих сервисов.
+      responses:
+        "200":
+          description: Процесс отвечает
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+  /ready:
+    get:
+      tags: [user, url]
+      summary: Зависимости доступны
+      description: Пингует свою MongoDB. Если база недоступна, health остаётся 200, а ready отвечает 503.
+      responses:
+        "200":
+          description: База отвечает
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ready"
+        "503":
+          description: База недоступна
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotReady"
+  /register:
+    post:
+      tags: [user]
+      servers:
+        - url: http://localhost:8080
+      summary: Регистрация
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: Пользователь создан
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+        "400":
+          $ref: "#/components/responses/Error"
+  /login:
+    post:
+      tags: [user]
+      servers:
+        - url: http://localhost:8080
+      summary: Вход
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Токен выдан
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "400":
+          $ref: "#/components/responses/Error"
+  /api/short_url:
+    post:
+      tags: [url]
+      servers:
+        - url: http://localhost:8090
+      summary: Создать короткую ссылку
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateLinkRequest"
+      responses:
+        "201":
+          description: Ссылка создана
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Link"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/urls:
+    get:
+      tags: [url]
+      servers:
+        - url: http://localhost:8090
+      summary: Список своих ссылок
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Только ссылки текущего пользователя
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LinkListItem"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/redirect_status:
+    get:
+      tags: [url]
+      servers:
+        - url: http://localhost:8090
+      summary: Статистика переходов по своим ссылкам
+      description: Счётчики сгруппированы по часу. Чужие ссылки в ответ не попадают.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Часовые корзины
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ClickStat"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/soft_delete:
+    post:
+      tags: [url]
+      servers:
+        - url: http://localhost:8090
+      summary: Скрыть свою ссылку
+      description: После скрытия публичный редирект сразу перестаёт вести на целевой адрес.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LinkID"
+      responses:
+        "204":
+          description: Ссылка скрыта
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/delete_forever:
+    post:
+      tags: [url]
+      servers:
+        - url: http://localhost:8090
+      summary: Удалить свою ссылку
+      description: Чужой идентификатор не удаляется. После удаления редирект прекращается сразу.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LinkID"
+      responses:
+        "204":
+          description: Ссылка удалена
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+  /{code}:
+    get:
+      tags: [url]
+      servers:
+        - url: http://localhost:8090
+      summary: Публичный редирект
+      description: Токен не нужен. Переход пишется в статистику отдельно от ответа клиенту.
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "302":
+          description: Редирект на исходный URL
+        "400":
+          $ref: "#/components/responses/Error"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Error:
+      description: Ошибка запроса
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    Health:
+      type: object
+      properties:
+        status:
+          type: string
+          example: ok
+    Ready:
+      type: object
+      properties:
+        status:
+          type: string
+          example: ready
+    NotReady:
+      type: object
+      properties:
+        status:
+          type: string
+          example: unavailable
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+    RegisterRequest:
+      type: object
+      required: [name, password, role]
+      properties:
+        name:
+          type: string
+          minLength: 3
+        password:
+          type: string
+          minLength: 8
+        role:
+          type: string
+          enum: [user, admin]
+    LoginRequest:
+      type: object
+      required: [name, password]
+      properties:
+        name:
+          type: string
+        password:
+          type: string
+    UserResponse:
+      type: object
+      properties:
+        name:
+          type: string
+    LoginResponse:
+      type: object
+      properties:
+        Token:
+          type: string
+        "Вы вошли в аккаунт: ":
+          type: string
+    CreateLinkRequest:
+      type: object
+      required: [imput_url]
+      properties:
+        imput_url:
+          type: string
+    Link:
+      type: object
+      properties:
+        id:
+          type: string
+        author_name:
+          type: string
+        imput_url:
+          type: string
+        short_url:
+          type: string
+    LinkListItem:
+      type: object
+      properties:
+        id:
+          type: string
+        author_name:
+          type: string
+        imput_url:
+          type: string
+        short_url:
+          type: string
+    LinkID:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+    ClickStat:
+      type: object
+      properties:
+        url_id:
+          type: string
+        hour:
+          type: string
+          format: date-time
+        count:
+          type: integer
